@@ -1,0 +1,59 @@
+name: Auto Extract Zip
+
+on:
+  push:
+    paths:
+      - '**.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract zip files
+        run: |
+          shopt -s nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then
+            echo "No zip file found, nothing to do."
+            exit 0
+          fi
+
+          for z in "${zips[@]}"; do
+            echo "Extracting: $z"
+            tmp=$(mktemp -d)
+            unzip -o -q "$z" -d "$tmp"
+            rm -rf "$tmp/__MACOSX"
+
+            # zip-er vitore jodi shudhu ekta folder thake, tar vitor theke file nibe
+            entries=("$tmp"/* "$tmp"/.[!.]*)
+            valid=()
+            for e in "${entries[@]}"; do [ -e "$e" ] && valid+=("$e"); done
+            if [ ${#valid[@]} -eq 1 ] && [ -d "${valid[0]}" ]; then
+              src="${valid[0]}"
+            else
+              src="$tmp"
+            fi
+
+            cp -a "$src"/. ./
+            rm -f "$z"
+            rm -rf "$tmp"
+          done
+
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "Auto extract zip"
+            git push
+          fi
